@@ -1,13 +1,12 @@
 import { sepolia } from "wagmi/chains";
 import { useConnect, useConnection, useConnectors, useSwitchChain } from "wagmi";
 
-import { ActionsCard } from "./components/ActionsCard";
+import { LendingWorkspace } from "./components/LendingWorkspace";
 import { ActivityCard } from "./components/ActivityCard";
 import { useActivityLog } from "./hooks/useActivityLog";
 import { Header } from "./components/Header";
 import { LiquidationCheckCard } from "./components/LiquidationCheckCard";
 import { OraclePage } from "./components/OraclePage";
-import { PositionCard } from "./components/PositionCard";
 import { getAddresses, type ContractAddresses } from "./contracts";
 import { usePosition, type Position } from "./hooks/usePosition";
 import { Icon, TokenDot } from "./components/Icon";
@@ -62,13 +61,16 @@ function AccountDashboard({ addresses, position, activityLog }: {
 
   return (
     <>
-      <div className="grid account-grid">
-        <ActionsCard position={position} onActivity={activityLog.add} />
-        <PositionCard position={position} />
-      </div>
-      <LiquidationCheckCard position={position} onActivity={activityLog.add} />
-      <ActivityCard activities={activityLog.activities} onClear={activityLog.clear} />
-      <section className="contracts">
+      <LendingWorkspace position={position} onActivity={activityLog.add} />
+      <details className="lend-disclosure">
+        <summary>거래 기록</summary>
+        <ActivityCard activities={activityLog.activities} onClear={activityLog.clear} />
+      </details>
+      <details className="lend-disclosure">
+        <summary>데모 도구 및 컨트랙트</summary>
+        <p><a className="btn ghost small" href="#oracle">데모용 가격 오라클 열기 <Icon name="external" size={12} /></a></p>
+        <LiquidationCheckCard position={position} onActivity={activityLog.add} />
+        <section className="contracts">
         <span className="muted small">컨트랙트 (Etherscan)</span>
         {(
           [
@@ -85,8 +87,9 @@ function AccountDashboard({ addresses, position, activityLog }: {
               </a>
             ),
         )}
-        <span className="muted small">토큰 페이지에서도 누가 얼마를 가졌는지는 보이지 않아요</span>
-      </section>
+          <span className="muted small">토큰 페이지에서도 누가 얼마를 가졌는지는 보이지 않아요</span>
+        </section>
+      </details>
     </>
   );
 }

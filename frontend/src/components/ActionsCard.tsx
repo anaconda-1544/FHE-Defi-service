@@ -1,5 +1,5 @@
 import { useZamaSDK } from "@zama-fhe/react-sdk";
-import { useState } from "react";
+import { useImperativeHandle, useState, type Ref } from "react";
 import type { Address, Hex } from "viem";
 import { BaseError } from "viem";
 import { useConfig, useWriteContract } from "wagmi";
@@ -8,11 +8,13 @@ import { waitForTransactionReceipt } from "wagmi/actions";
 import { poolAbi, tokenAbi } from "../contracts";
 import type { Position } from "../hooks/usePosition";
 import { txUrl } from "../lib/explorer";
+import type { LendingAction } from "../lib/lendingStep";
 import { formatAmount, parseAmount, shortHex } from "../lib/units";
 import type { Activity } from "./ActivityCard";
 import { Icon, TokenDot } from "./Icon";
 
-type Kind = "deposit" | "borrow" | "repay" | "withdraw";
+type Kind = LendingAction;
+export type ActionsCardHandle = { select: (next: Kind) => void };
 type Step = "idle" | "encrypting" | "signing" | "confirming" | "done" | "error";
 
 /** 입력칸 위에 붙는 동사 */
@@ -41,7 +43,12 @@ const STEP_TEXT: Record<Step, string> = {
 
 const OPERATOR_DAYS = 30;
 
-export function ActionsCard({ position, onActivity }: { position: Position; onActivity: (a: Activity) => void }) {
+export function ActionsCard({ position, onActivity, onShowPosition, ref }: {
+  position: Position;
+  onActivity: (a: Activity) => void;
+  onShowPosition?: () => void;
+  ref?: Ref<ActionsCardHandle>;
+}) {
   const [kind, setKind] = useState<Kind>("deposit");
   const [input, setInput] = useState("");
   const [step, setStep] = useState<Step>("idle");
@@ -62,13 +69,15 @@ export function ActionsCard({ position, onActivity }: { position: Position; onAc
     kind === "deposit" ? operators?.meth : kind === "repay" ? operators?.musdc : true;
 
   function selectTab(next: Kind) {
-    if (busy) return;
+    if (busy || next === kind) return;
     setKind(next);
     setInput("");
     setStep("idle");
     setError(undefined);
     setLastTx(undefined);
   }
+
+  useImperativeHandle(ref, () => ({ select: selectTab }));
 
   async function run(
     action: () => Promise<{ hash: Hex; handle?: Hex }>,
@@ -204,12 +213,10 @@ export function ActionsCard({ position, onActivity }: { position: Position; onAc
   return (
     <section className="card">
       <div className="card-head">
-        <h2>대출 관리</h2>
-        <span className="pill">Sepolia 테스트넷</span>
+        <h2>거래 선택</h2>
       </div>
 
       <div className="flow-guide">
-        <p className="muted small">처음이라면 이 순서로 진행하세요.</p>
         {operatorGranted == null && (
           <p className="help" role="status">
             대출 풀의 {tab.unit} 사용 권한을 확인하고 있어요. 조회가 지연되거나 실패하면 네트워크 연결을 확인한 뒤 새로고침해 주세요.
@@ -217,7 +224,7 @@ export function ActionsCard({ position, onActivity }: { position: Position; onAc
         )}
       </div>
       {!position.hasPermit && (
-        <p className="help">잔고·한도·거래 결과를 확인하려면 <a href="#my-position">내 잔고·거래 결과 보기</a>를 먼저 눌러 주세요. 지갑 서명만 필요해요.</p>
+        <p className="help">거래 결과를 보려면 위의 다음 단계에서 먼저 지갑 서명을 해주세요.</p>
       )}
       {kind === "deposit" && position.hasPermit && values.methBalance === 0n && (
         <p className="warn">지갑에 테스트 mETH가 없어요. 팀 운영자에게 테스트 토큰을 받은 뒤 담보를 맡겨 주세요.</p>
@@ -337,6 +344,11 @@ export function ActionsCard({ position, onActivity }: { position: Position; onAc
             )
           ) : (
             <p className="muted">거래가 블록에 기록됐어요. 실제 반영된 금액은 내 포지션에서 확인하세요.</p>
+          )}
+          {onShowPosition && (
+            <button type="button" className="btn ghost small" onClick={onShowPosition}>
+              잔고·대출 결과 보기
+            </button>
           )}
           {lastTx && (
             <div className="explorer-box">

@@ -31,7 +31,7 @@ export function Header({ route }: { route: Route }) {
       </div>
 
       <nav className="nav" aria-label="화면">
-        {NAV.map((n) => (
+        {NAV.filter((n) => !isConnected || route === "oracle" || n.route === "lend").map((n) => (
           <a key={n.route} href={routeHref(n.route)} className={n.route === route ? "active" : undefined}>
             {n.label}
           </a>

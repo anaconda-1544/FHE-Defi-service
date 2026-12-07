@@ -1141,3 +1141,41 @@ a.btn {
   .account-grid .tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-radius: 1rem; }
   .account-grid .tab { white-space: normal; }
 }
+
+/* Connected lending: one recommended action, then the controls on demand. */
+.lend-overview { display: grid; grid-template-columns: minmax(0,1.58fr) minmax(0,1fr); gap: 20px; margin: 0 0 18px; }
+.lend-hero {
+  border: 1px solid var(--border);
+  background: radial-gradient(ellipse at 92% 0%, rgba(151,103,236,.28), transparent 61%), var(--surface);
+  border-radius: 28px;
+  padding: clamp(22px,3.6vw,42px);
+  min-width: 0;
+}
+.lend-hero-top, .lend-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.lend-hero-top { justify-content: space-between; }
+.lend-kicker { display: inline-flex; align-items: center; gap: 7px; font-weight: 750; }
+.lend-guide { margin: 30px 0 24px; }
+.lend-step-caption { display: block; color: var(--violet-ink); font-weight: 750; font-size: .83rem; margin-bottom: 6px; }
+.lend-guide h2 { font-size: clamp(1.72rem,3.2vw,2.58rem); letter-spacing: -.05em; line-height: 1.22; margin: 0 0 .55rem; overflow-wrap: anywhere; }
+.lend-guide p { color: var(--muted); margin: 0; line-height: 1.65; }
+.lend-stats.card { margin: 0; min-width: 0; padding: clamp(20px,2.8vw,32px); }
+.lend-stats dl { margin: 0; }
+.lend-stats dl div { padding: 13px 0; border-bottom: 1px solid var(--border); }
+.lend-stats dl div:last-child { border-bottom: 0; padding-bottom: 0; }
+.lend-stats dt { color: var(--muted); font-weight: 650; font-size: .89rem; }
+.lend-stats dt small { font-weight: 400; margin-left: .25rem; }
+.lend-stats dd { margin: 4px 0 0; font-weight: 750; font-size: 1.52rem; line-height: 1.2; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.lend-stats dd span { color: var(--muted); font-size: .78rem; font-weight: 600; }
+.lend-funding { background: var(--surface-2); padding: 14px 16px; border-radius: 13px; margin-top: 18px; }
+.lend-funding p { margin: .3rem 0 0; color: var(--muted); line-height: 1.55; }
+.lend-action-panel { max-width: 740px; margin: 0 auto 18px; scroll-margin-top: 1rem; }
+.lend-action-panel:focus-visible { outline: 2px solid var(--violet-ink); outline-offset: 5px; border-radius: 20px; }
+.lend-disclosure { border: 1px solid var(--border); background: var(--surface); border-radius: 16px; margin: 0 0 12px; padding: 0 14px; }
+.lend-disclosure > summary { cursor: pointer; padding: 14px 4px; font-weight: 650; }
+.lend-disclosure > .card { margin: 0 0 12px; }
+@media (max-width: 760px) { .lend-overview { grid-template-columns: minmax(0,1fr); gap: 12px; } }
+@media (max-width: 480px) {
+  .lend-controls .btn { min-width: 0; flex: 1 1 100%; }
+  .lend-action-panel .tabs { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); border-radius: 14px; }
+  .lend-action-panel .tab { white-space: normal; }
+}
