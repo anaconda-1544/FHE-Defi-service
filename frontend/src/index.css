@@ -1131,3 +1131,13 @@ a.btn {
   background: var(--surface-2);
   font-size: 0.9rem;
 }
+
+/* Lending workflow: make the next step visible without touching contract behavior. */
+.flow-guide { margin: 0 0 1.1rem; }
+.flow-guide p { margin: 0 0 .5rem; }
+#my-position { scroll-margin-top: 1rem; }
+.account-grid .help a { text-decoration: underline; }
+@media (max-width: 480px) {
+  .account-grid .tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-radius: 1rem; }
+  .account-grid .tab { white-space: normal; }
+}

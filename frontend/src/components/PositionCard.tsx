@@ -12,9 +12,9 @@ export function PositionCard({ position }: { position: Position }) {
   const locked = !hasPermit;
 
   return (
-    <section className="card">
+    <section className="card" id="my-position" aria-labelledby="position-title">
       <div className="card-head">
-        <h2>내 포지션</h2>
+        <h2 id="position-title">내 포지션</h2>
         <div className="head-actions">
           {hasPermit && position.isDecrypting && <span className="muted small">복호화 중…</span>}
           <span className="pill" title="오라클 가격 (공개). 데모에서는 가격 하락을 재현할 수 있어요">
@@ -32,6 +32,9 @@ export function PositionCard({ position }: { position: Position }) {
         </div>
       )}
 
+      {position.readError && (
+        <p className="warn" role="status">포지션을 새로 불러오지 못했어요. 잠시 후 다시 확인해 주세요.</p>
+      )}
       <div className="overview">
         <dl className="stats">
           <Stat label="맡긴 담보" value={values.collateral} unit="mETH" locked={locked} />
@@ -52,7 +55,7 @@ export function PositionCard({ position }: { position: Position }) {
               onClick={() => grantPermit.mutate(permitAddresses)}
             >
               <Icon name="unlock" />
-              {grantPermit.isPending ? "지갑에서 서명해 주세요…" : "내 값 열어 보기"}
+              {grantPermit.isPending ? "지갑에서 서명해 주세요…" : "내 잔고·거래 결과 보기"}
             </button>
           </div>
         ) : (

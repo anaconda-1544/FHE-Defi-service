@@ -35,7 +35,7 @@ const STEP_TEXT: Record<Step, string> = {
   encrypting: "브라우저에서 금액을 암호화하는 중… (몇 초 걸려요)",
   signing: "지갑에서 트랜잭션을 승인해 주세요",
   confirming: "블록에 기록되기를 기다리는 중… (10~30초)",
-  done: "완료",
+  done: "거래 확인됨",
   error: "실패",
 };
 
@@ -46,8 +46,7 @@ export function ActionsCard({ position, onActivity }: { position: Position; onAc
   const [input, setInput] = useState("");
   const [step, setStep] = useState<Step>("idle");
   const [error, setError] = useState<string>();
-  const [borrowBefore, setBorrowBefore] = useState<Hex>();
-  const [lastTx, setLastTx] = useState<{ hash: Hex; handle?: Hex }>();
+  const [lastTx, setLastTx] = useState<{ hash: Hex; handle?: Hex; borrowBefore?: Hex; isBorrow?: boolean }>();
 
   const sdk = useZamaSDK();
   const config = useConfig();
@@ -59,8 +58,8 @@ export function ActionsCard({ position, onActivity }: { position: Position; onAc
   const parsed = tab.unit ? parseAmount(input) : undefined;
 
   // 예치는 mETH, 상환은 mUSDC를 풀이 가져가야 하므로 operator 권한이 필요하다
-  const needsOperator =
-    operators !== undefined && ((kind === "deposit" && !operators.meth) || (kind === "repay" && !operators.musdc));
+  const operatorGranted =
+    kind === "deposit" ? operators?.meth : kind === "repay" ? operators?.musdc : true;
 
   function selectTab(next: Kind) {
     if (busy) return;
@@ -68,29 +67,37 @@ export function ActionsCard({ position, onActivity }: { position: Position; onAc
     setInput("");
     setStep("idle");
     setError(undefined);
+    setLastTx(undefined);
   }
 
   async function run(
     action: () => Promise<{ hash: Hex; handle?: Hex }>,
     record: Omit<Activity, "id" | "at" | "hash" | "handle">,
+    isBorrow = false,
   ) {
     setError(undefined);
+    setLastTx(undefined);
+    const borrowBefore = isBorrow ? position.handles?.lastBorrowed : undefined;
     try {
       const { hash, handle } = await action();
+      setLastTx({ hash, handle, borrowBefore, isBorrow });
       setStep("confirming");
       const receipt = await waitForTransactionReceipt(config, { hash });
       if (receipt.status !== "success") throw new Error("트랜잭션이 실패했어요 (reverted)");
-      await position.refetch();
-      setLastTx({ hash, handle });
       setStep("done");
       onActivity({ ...record, id: hash, at: new Date(), hash, handle });
+      // A confirmed receipt is not a failed transaction if the next read fails.
+      void position.refetch().catch(() => undefined);
+      return true;
     } catch (e) {
       setStep("error");
       setError(e instanceof BaseError ? e.shortMessage : e instanceof Error ? e.message : String(e));
+      return false;
     }
   }
 
   async function grantOperator() {
+    if (busy || operatorGranted !== false) return;
     const token: Address = kind === "deposit" ? position.tokens.meth : position.tokens.musdc;
     const until = Math.floor(Date.now() / 1000) + OPERATOR_DAYS * 24 * 60 * 60;
     await run(
@@ -109,7 +116,7 @@ export function ActionsCard({ position, onActivity }: { position: Position; onAc
   }
 
   async function submit() {
-    if (!user) return;
+    if (!user || busy || operatorGranted !== true) return;
     if (kind === "withdraw") {
       await run(
         async () => {
@@ -126,9 +133,7 @@ export function ActionsCard({ position, onActivity }: { position: Position; onAc
       return;
     }
     if (!parsed || "error" in parsed) return;
-    if (kind === "borrow") setBorrowBefore(position.handles?.lastBorrowed);
-
-    await run(
+    const confirmed = await run(
       async () => {
         // 1. 금액을 (대출 풀, 내 주소)에 묶인 암호문으로 만든다 — 평문은 브라우저 밖으로 나가지 않는다
         setStep("encrypting");
@@ -152,8 +157,9 @@ export function ActionsCard({ position, onActivity }: { position: Position; onAc
         label: tab.label,
         amountText: `${formatAmount(parsed.value)} ${tab.unit}`,
       },
+      kind === "borrow",
     );
-    setInput("");
+    if (confirmed) setInput("");
   }
 
   // 빠른 입력: 빌리기는 남은 한도의 99.9%(전송까지 붙는 이자 여유), 갚기는 빚 + 여유분 (지갑 잔고 한도)
@@ -166,7 +172,7 @@ export function ActionsCard({ position, onActivity }: { position: Position; onAc
       const buffer = values.debt / 10_000n > 10_000n ? values.debt / 10_000n : 10_000n;
       const target = values.debt + buffer;
       return {
-        label: "전액",
+        label: target <= values.musdcBalance ? "전액 상환" : "잔고만큼",
         value: target < values.musdcBalance ? target : values.musdcBalance,
       };
     }
@@ -190,27 +196,43 @@ export function ActionsCard({ position, onActivity }: { position: Position; onAc
   const canWithdraw = values.debt === 0n && values.collateral !== undefined && values.collateral > 0n;
 
   const borrowResult =
-    kind === "borrow" && step === "done" && position.handles?.lastBorrowed !== borrowBefore
+    lastTx?.isBorrow && step === "done" && lastTx.borrowBefore !== undefined &&
+    position.handles?.lastBorrowed !== lastTx.borrowBefore
       ? values.lastBorrowed
       : undefined;
 
   return (
     <section className="card">
       <div className="card-head">
-        <h2>거래하기</h2>
+        <h2>대출 관리</h2>
+        <span className="pill">Sepolia 테스트넷</span>
       </div>
 
-      <div className="tabs" role="tablist">
-        {TABS.map((t) => (
+      <div className="flow-guide">
+        <p className="muted small">처음이라면 이 순서로 진행하세요.</p>
+        {operatorGranted == null && (
+          <p className="help" role="status">
+            대출 풀의 {tab.unit} 사용 권한을 확인하고 있어요. 조회가 지연되거나 실패하면 네트워크 연결을 확인한 뒤 새로고침해 주세요.
+          </p>
+        )}
+      </div>
+      {!position.hasPermit && (
+        <p className="help">잔고·한도·거래 결과를 확인하려면 <a href="#my-position">내 잔고·거래 결과 보기</a>를 먼저 눌러 주세요. 지갑 서명만 필요해요.</p>
+      )}
+      {kind === "deposit" && position.hasPermit && values.methBalance === 0n && (
+        <p className="warn">지갑에 테스트 mETH가 없어요. 팀 운영자에게 테스트 토큰을 받은 뒤 담보를 맡겨 주세요.</p>
+      )}
+      <div className="tabs" role="group" aria-label="거래 선택">
+        {TABS.map((t, index) => (
           <button
             key={t.kind}
-            role="tab"
-            aria-selected={t.kind === kind}
+            type="button"
+            aria-pressed={t.kind === kind}
             className={`tab${t.kind === kind ? " active" : ""}`}
             onClick={() => selectTab(t.kind)}
             disabled={busy}
           >
-            {t.label}
+            {index + 1}. {t.label}
           </button>
         ))}
       </div>
@@ -229,7 +251,7 @@ export function ActionsCard({ position, onActivity }: { position: Position; onAc
         </div>
       )}
 
-      {needsOperator ? (
+      {operatorGranted === false && (
         <div className="setup">
           <p>
             처음 한 번, 대출 풀이 내 {kind === "deposit" ? "mETH" : "mUSDC"}를 옮길 수 있게 권한을 줘야 해요. (일반
@@ -239,7 +261,8 @@ export function ActionsCard({ position, onActivity }: { position: Position; onAc
             {busy ? STEP_TEXT[step] : "권한 주기"}
           </button>
         </div>
-      ) : (
+      )}
+      {operatorGranted === true && (
         <form
           className="form"
           onSubmit={(e) => {
@@ -249,7 +272,7 @@ export function ActionsCard({ position, onActivity }: { position: Position; onAc
         >
           {tab.unit && (
             <div className="field">
-              <label className="swap-box">
+              <div className="swap-box">
                 <span className="swap-top">
                   <span>{TAB_VERB[kind]} 금액</span>
                   {quickFill && (
@@ -265,6 +288,7 @@ export function ActionsCard({ position, onActivity }: { position: Position; onAc
                 </span>
                 <span className="swap-main">
                   <input
+                    aria-label={TAB_VERB[kind] + " 금액 (" + tab.unit + ")"}
                     inputMode="decimal"
                     placeholder="0"
                     value={input}
@@ -281,7 +305,7 @@ export function ActionsCard({ position, onActivity }: { position: Position; onAc
                     <Icon name="lock" size={12} /> 보내기 전에 브라우저에서 암호화돼요
                   </span>
                 </span>
-              </label>
+              </div>
               {input && parsed && "error" in parsed && <span className="error small">{parsed.error}</span>}
               {warning && <span className="warn small">{warning}</span>}
             </div>
@@ -298,22 +322,21 @@ export function ActionsCard({ position, onActivity }: { position: Position; onAc
         </form>
       )}
 
+      {busy && <p className="muted small" role="status">{STEP_TEXT[step]}</p>}
       {step === "done" && (
-        <div className="result">
-          {kind === "borrow" ? (
+        <div className="result" role="status">
+          {lastTx?.isBorrow ? (
             borrowResult === undefined ? (
               <p className="muted">
-                {position.hasPermit ? "결과를 복호화하는 중…" : "'내 포지션 보기'를 켜면 승인 여부를 확인할 수 있어요."}
+                {position.isDecrypting ? "거래는 블록에 기록됐고 결과를 읽는 중이에요." : "거래는 블록에 기록됐어요. 지급 여부는 내 포지션의 마지막 대출 결과에서 확인하세요."}
               </p>
             ) : borrowResult > 0n ? (
               <p className="badge good">승인 — {formatAmount(borrowResult)} mUSDC를 받았어요</p>
             ) : (
               <p className="badge bad">거절 — 한도를 넘어서 0원이 지급됐어요</p>
             )
-          ) : kind === "repay" && canWithdraw ? (
-            <p className="badge good">상환 완료 — 빚이 0이 됐어요</p>
           ) : (
-            <p className="badge good">완료됐어요. 포지션이 갱신됐습니다.</p>
+            <p className="muted">거래가 블록에 기록됐어요. 실제 반영된 금액은 내 포지션에서 확인하세요.</p>
           )}
           {lastTx && (
             <div className="explorer-box">
@@ -330,7 +353,13 @@ export function ActionsCard({ position, onActivity }: { position: Position; onAc
           )}
         </div>
       )}
-      {step === "error" && error && <p className="error">{error}</p>}
+      {step === "error" && error && (
+        <div className="error" role="alert">
+          <p>{lastTx ? "거래가 제출됐지만 성공을 확인하지 못했어요. 다시 요청하기 전에 거래 상태를 확인하세요." : "요청을 완료하지 못했어요. 지갑 상태를 확인한 뒤 다시 시도하세요."}</p>
+          {lastTx && <a href={txUrl(lastTx.hash)} target="_blank" rel="noreferrer">Etherscan에서 상태 확인</a>}
+          <details><summary>오류 상세</summary>{error}</details>
+        </div>
+      )}
     </section>
   );
 }
